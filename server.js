@@ -33,12 +33,10 @@ function saveCoupons() {
 APN
 */
 const apnProvider = new apn.Provider({
-    token: {
-        key: "certs/AuthKey.p8",
-        keyId: "YOUR_KEY_ID",
-        teamId: "62V445535C"
-    },
-    production: false
+    cert: fs.readFileSync("certs/passCert.pem"),
+    key: fs.readFileSync("certs/passKey.pem"),
+    passphrase: process.env.PASS_KEY_PASSPHRASE || "password",
+    production: true
 });
 
 /*
@@ -234,8 +232,15 @@ app.get("/redeem/:id", async (req, res) => {
     if (coupon.pushToken) {
         const note = new apn.Notification();
         note.topic = "pass.com.dillybarproductions.coupons";
-        note.contentAvailable = 1;
-        await apnProvider.send(note, coupon.pushToken);
+        note.rawPayload = {};
+        note.pushType = "background";
+        note.priority = 5;
+        try {
+            const result = await apnProvider.send(note, coupon.pushToken);
+            console.log("Wallet push:", result.sent.length, "sent;", result.failed.map(f => ({ status: f.status, reason: f.response?.reason || f.error?.message })));
+        } catch (err) {
+            console.error("Wallet push failed:", err.message);
+        }
     }
 
     res.send(`Redeemed: ${coupon.text}`);
